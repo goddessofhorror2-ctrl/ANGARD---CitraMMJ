@@ -1,23 +1,62 @@
-name: C/C++ CI
+
+name: ANGARD Android Build
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ "master" ]
+    branches: ["master"]
   pull_request:
-    branches: [ "master" ]
+    branches: ["master"]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-
-    runs-on: ubuntu-latest
+  build-android:
+    name: Build ANGARD APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
 
     steps:
-    - uses: actions/checkout@v4
-    - name: configure
-      run: ./configure
-    - name: make
-      run: make
-    - name: make check
-      run: make check
-    - name: make distcheck
-      run: make distcheck
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-31" \
+            "ndk;29.0.14206865" \
+            "cmake;3.31.6"
+          yes | sdkmanager --licenses
+
+      - name: Build ANGARD debug APK
+        working-directory: src/android
+        run: |
+          gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Upload ANGARD APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANGARD-debug-APK
+          path: src/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+          retention-days: 14
